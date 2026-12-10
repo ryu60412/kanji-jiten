@@ -1,7 +1,10 @@
 import { loadAll, GRADES } from '../data.js';
 import { load, topViewed } from '../store.js';
-import { talk, masu } from './common.js';
+import { sceneSVG } from '../house/parts.js';
+import { masu } from './common.js';
 import { icon } from '../icons.js';
+
+const houseIco = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/><path d="M16 4v3"/></svg>';
 
 export default async function home(el) {
   const list = await loadAll();
@@ -36,11 +39,16 @@ export default async function home(el) {
     </div>
     <nav class="menu-grid" aria-label="メニュー">
       <a class="menu-tile t1" href="#/dict">${icon('book')}<span class="t">じてんで さがす<small>学年・画数・よみ・部首</small></span></a>
-      <a class="menu-tile t2" href="#/quiz">${icon('bulb')}<span class="t">クイズに ちょうせん<small>よみ・画数・書き順・部首</small></span></a>
-      <a class="menu-tile t3" href="#/write">${icon('pencil')}<span class="t">かいて さいてん<small>書き順と かたちを チェック</small></span></a>
-      <a class="menu-tile t4" href="#/stickers">${icon('ribbon')}<span class="t">シールちょう<small>あつめた ごほうび・きろく</small></span></a>
+      <a class="menu-tile t2" href="#/quiz">${icon('bulb')}<span class="t">クイズに ちょうせん<small>せいかいで コイン ゲット</small></span></a>
+      <a class="menu-tile t3" href="#/write">${icon('pencil')}<span class="t">かいて さいてん<small>ふでモードで とめ・はね・はらい</small></span></a>
+      <a class="menu-tile t4" href="#/house">${houseIco}<span class="t">おうちガチャ<small>みみかと すみれの おうちを かざろう</small></span></a>
     </nav>
     <div class="stack">
+      <a class="card home-house" href="#/house" aria-label="おうちへ">
+        <h2>みみかと すみれの おうち</h2>
+        ${sceneSVG('out', st.house)}
+        <p class="home-coins">コイン <span class="coin" aria-hidden="true">★</span><b>${st.coins}</b>　ガチャ・もようがえ ▶</p>
+      </a>
       <section class="card">
         <h2>見た かんじ</h2>
         <p style="margin:0 0 10px"><b style="font-size:26px;color:var(--lav-d)">${seenN}</b> / ${list.length}字</p>
@@ -51,7 +59,6 @@ export default async function home(el) {
         ${top.length ? `<div class="rel-row">${top.map(t => `<a class="rel-chip" href="#/kanji/${encodeURIComponent(t.kanji)}">${masu(t.kanji)}<span class="cap">${t.n}回</span></a>`).join('')}</div>`
           : '<p class="rel-empty">まだ ないよ。じてんで かんじを ひらいてみてね。</p>'}
       </section>
-      ${talk('mimika', 'にている かんじや おなじ よみの かんじも しらべられるよ！')}
     </div>
   </div>
   <p class="notice">1〜6年生の 1,026字（学年別漢字配当表）。※ データは監修前です。書き順データ：<a href="https://kanjivg.tagaini.net/" target="_blank" rel="noopener">KanjiVG</a> © Ulrich Apel（CC BY-SA 3.0）</p>`;

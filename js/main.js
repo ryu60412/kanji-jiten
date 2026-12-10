@@ -1,11 +1,11 @@
-import { refreshBadge } from './store.js';
+import { refreshBadge, dailyBonus } from './store.js';
 import { hydrateIcons } from './icons.js';
 import home from './views/home.js';
 import dict from './views/dict.js';
 import detail from './views/detail.js';
 import quiz from './views/quiz.js';
 import write from './views/write.js';
-import stickers from './views/stickers.js';
+import house from './views/house.js';
 
 // ハッシュルーティング（GitHub Pages でも 404 にならない）
 const routes = [
@@ -14,12 +14,13 @@ const routes = [
   [/^#\/kanji\/(.+)$/, detail, 'dict'],
   [/^#\/quiz$/, quiz, 'quiz'],
   [/^#\/write(?:\/(.+))?$/, write, 'write'],
-  [/^#\/stickers$/, stickers, 'stickers'],
+  [/^#\/house$/, house, 'house'],
 ];
 let cleanup = null;
 
 async function render() {
-  const hash = location.hash || '#/';
+  let hash = location.hash || '#/';
+  if (hash === '#/stickers') { location.replace('#/house'); return; }   // 旧シール画面 → おうち
   const view = document.getElementById('view');
   if (cleanup) { try { cleanup(); } catch {} cleanup = null; }
   for (const [re, fn, tab] of routes) {
@@ -35,11 +36,26 @@ async function render() {
   }
   location.hash = '#/';
 }
+
+// コインを もらったら トーストで おしらせ
+const toastBox = document.createElement('div');
+toastBox.className = 'toast-box'; toastBox.setAttribute('aria-live', 'polite');
+document.body.appendChild(toastBox);
+addEventListener('coins', e => {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = `<span class="coin" aria-hidden="true">★</span><b>+${e.detail.n}</b> ${e.detail.reason || ''}`;
+  toastBox.appendChild(t);
+  setTimeout(() => t.classList.add('out'), 2600);
+  setTimeout(() => t.remove(), 3200);
+});
+
 addEventListener('hashchange', render);
 hydrateIcons();
 refreshBadge();
-// 縦向き案内を とじたら 覚えておく
 const hint = document.querySelector('.rotate-hint');
-if (sessionStorage.getItem('rotateHintClosed')) hint.remove();
-else hint.querySelector('.rotate-close').addEventListener('click', () => { hint.remove(); sessionStorage.setItem('rotateHintClosed', '1'); });
-render();
+if (hint) {
+  if (sessionStorage.getItem('rotateHintClosed')) hint.remove();
+  else hint.querySelector('.rotate-close').addEventListener('click', () => { hint.remove(); sessionStorage.setItem('rotateHintClosed', '1'); });
+}
+render().then(() => setTimeout(dailyBonus, 600));

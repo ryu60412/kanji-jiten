@@ -1,25 +1,34 @@
 import { loadAll, getKanji, escapeHTML } from '../data.js';
 import { getStrokes, strokeSVG, VB } from '../strokes.js';
 import { score } from '../scorer.js';
-import { update, giveSticker, load } from '../store.js';
+import { BrushStroke, judgeEnding, ENDING_LABEL } from '../brush.js';
+import { update, load, writeReward } from '../store.js';
 import { talk, masu, viewsBadge } from './common.js';
+
+const PREF = 'fudeusa-write-mode';
+const ICON = {
+  pencil: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/></svg>',
+  brush: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3l-9 9"/><path d="M11 12c-3 0-5 2-5 5 0 1.5-1 2.5-3 3 4 1 9 0 10-4 .4-1.5-.4-3-2-4z"/></svg>',
+};
 
 export default async function write(el, ch) {
   const all = await loadAll();
   const k = (ch && await getKanji(ch)) || all[0];
   const st = load();
+  let mode = localStorage.getItem(PREF) || 'brush';
   el.innerHTML = `
   <div class="write-l">
     <section class="card write-top" style="padding:10px 16px">
       <div class="filters" style="margin:0;align-items:center">
         <label class="select-wrap">学年
-          <select id="wg">${[1, 2, 3, 4, 5, 6].map(g => `<option value="${g}" ${g === k.grade ? 'selected' : ''}>${g}年</option>`).join('')}</select>
-        </label>
+          <select id="wg">${[1, 2, 3, 4, 5, 6].map(g => `<option value="${g}" ${g === k.grade ? 'selected' : ''}>${g}年</option>`).join('')}</select></label>
         <label class="select-wrap">かんじ
-          <select id="wk" style="font-family:var(--font-kanji);font-size:20px"></select>
-        </label>
+          <select id="wk" style="font-family:var(--font-kanji);font-size:20px"></select></label>
         <button type="button" class="btn sub" id="rand" style="min-height:44px;padding:6px 16px">おまかせ</button>
-        <span style="margin-left:auto;font-weight:700;font-size:14px">マスの なかに ゆびや ペンで かいてね。書き順も みてるよ！</span>
+        <div class="mode-switch" role="group" aria-label="かく どうぐ">
+          <button type="button" class="chip" data-mode="pencil">${ICON.pencil}えんぴつ</button>
+          <button type="button" class="chip" data-mode="brush">${ICON.brush}ふで</button>
+        </div>
       </div>
     </section>
     <div class="masu pad" id="pad">
@@ -38,59 +47,116 @@ export default async function write(el, ch) {
         <div><b>おてほん</b>・${k.strokes}画<br>
           <a href="#/kanji/${encodeURIComponent(k.kanji)}" class="radical-link" style="margin:0">じてんで 見る</a> ${viewsBadge(k.kanji, st)}</div>
       </div>
-      <div id="result" aria-live="polite">${talk('mimika', 'かけたら「さいてん！」を おしてね', 'mimika-think')}</div>
+      <div id="ending-guide"></div>
+      <div id="result" aria-live="polite"></div>
     </section>
   </div>`;
+
+  // ---- 漢字えらび ----
   const wg = el.querySelector('#wg'), wk = el.querySelector('#wk');
   const fillKanji = g => { wk.innerHTML = all.filter(x => x.grade === g).map(x => `<option ${x.kanji === k.kanji ? 'selected' : ''}>${x.kanji}</option>`).join(''); };
   fillKanji(k.grade);
-  const go = ch => { location.hash = '#/write/' + encodeURIComponent(ch); };
+  const go = c => { location.hash = '#/write/' + encodeURIComponent(c); };
   wg.addEventListener('change', () => { fillKanji(+wg.value); go(wk.value); });
   wk.addEventListener('change', () => go(wk.value));
   el.querySelector('#rand').addEventListener('click', () => { const g = all.filter(x => x.grade === +wg.value); go(g[Math.floor(Math.random() * g.length)].kanji); });
 
   const data = await getStrokes(k.kanji);
   const pad = el.querySelector('#pad'), cv = pad.querySelector('canvas'), ctx = cv.getContext('2d');
-  const trace = el.querySelector('#trace');
+  const trace = el.querySelector('#trace'), result = el.querySelector('#result'), guide = el.querySelector('#ending-guide');
   if (data) trace.innerHTML = strokeSVG(data, { color: '#e7e7e7', width: 6 });
   else trace.innerHTML = `<div class="glyph" style="font-size:300px">${escapeHTML(k.kanji)}</div>`;
   trace.style.cssText = 'position:absolute;inset:0';
 
-  const strokes = []; let cur = null;
-  const toModel = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * VB, (e.clientY - r.top) / r.height * VB]; };
+  const idle = () => {
+    result.innerHTML = talk('mimika', mode === 'brush'
+      ? 'ふでモードだよ！ さいごを ゆっくり とめると「とめ」、スッと ぬくと「はね」「はらい」に なるよ'
+      : 'かけたら「さいてん！」を おしてね', 'mimika-think');
+  };
+  // ふでモードの「おわりかた」ガイド
+  const drawGuide = () => {
+    guide.innerHTML = mode === 'brush' && data ? `<div class="ending-guide"><b>おわりかた</b>${data.endings.map((e, i) => `<span class="eg eg-${e}">${i + 1}<small>${ENDING_LABEL[e]}</small></span>`).join('')}</div>` : '';
+  };
+
+  // ---- かく ----
+  const strokes = [];   // { mode, pts:[{x,y,t}], brush?: BrushStroke }
+  let cur = null;
+  const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * cv.width, (e.clientY - r.top) / r.height * cv.height]; };
   const redraw = (colors = []) => {
     ctx.clearRect(0, 0, cv.width, cv.height);
-    ctx.lineCap = ctx.lineJoin = 'round'; ctx.lineWidth = 22;
     strokes.forEach((s, i) => {
-      ctx.strokeStyle = colors[i] || '#333';
-      ctx.beginPath(); s.forEach(([x, y], j) => { const X = x / VB * cv.width, Y = y / VB * cv.height; j ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
-      if (s.length === 1) ctx.lineTo(s[0][0] / VB * cv.width + .1, s[0][1] / VB * cv.height);
+      if (s.brush) { s.brush.draw(ctx, colors[i]); return; }
+      ctx.lineCap = ctx.lineJoin = 'round'; ctx.lineWidth = 22; ctx.strokeStyle = colors[i] || '#333';
+      ctx.beginPath(); s.pts.forEach((p, j) => j ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+      if (s.pts.length === 1) ctx.lineTo(s.pts[0].x + .1, s.pts[0].y);
       ctx.stroke();
     });
   };
-  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); cur = [toModel(e)]; strokes.push(cur); redraw(); });
-  cv.addEventListener('pointermove', e => { if (!cur) return; cur.push(toModel(e)); redraw(); });
-  const end = () => { cur = null; };
+  cv.addEventListener('pointerdown', e => {
+    e.preventDefault(); cv.setPointerCapture(e.pointerId);
+    const [x, y] = pos(e);
+    cur = { mode, pts: [{ x, y, t: e.timeStamp }] };
+    if (mode === 'brush') { cur.brush = new BrushStroke(cv.width * .058); cur.brush.push(x, y, e.timeStamp, e.pressure, e.pointerType); }
+    strokes.push(cur); redraw();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!cur) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ev of (evs.length ? evs : [e])) {
+      const [x, y] = pos(ev);
+      cur.pts.push({ x, y, t: ev.timeStamp });
+      if (cur.brush) cur.brush.push(x, y, ev.timeStamp, ev.pressure, ev.pointerType);
+    }
+    redraw();
+  });
+  const end = e => { if (!cur) return; if (cur.brush) cur.brush.finish(e.timeStamp); cur = null; redraw(); };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   el.querySelector('#undo').addEventListener('click', () => { strokes.pop(); redraw(); });
-  el.querySelector('#clear').addEventListener('click', () => { strokes.length = 0; redraw(); el.querySelector('#result').innerHTML = ''; });
+  el.querySelector('#clear').addEventListener('click', () => { strokes.length = 0; redraw(); idle(); });
   el.querySelector('#tr').addEventListener('change', e => { trace.hidden = !e.target.checked; });
 
+  // ---- モードきりかえ ----
+  const setMode = m => {
+    mode = m; localStorage.setItem(PREF, m);
+    el.querySelectorAll('.mode-switch .chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
+    pad.classList.toggle('washi', m === 'brush');
+    drawGuide(); idle();
+  };
+  el.querySelectorAll('.mode-switch .chip').forEach(b => b.addEventListener('click', () => { if (b.dataset.mode !== mode) { strokes.length = 0; redraw(); } setMode(b.dataset.mode); }));
+  setMode(mode);
+
+  // ---- さいてん ----
   el.querySelector('#judge').addEventListener('click', () => {
-    const out = el.querySelector('#result');
-    if (!data) { out.innerHTML = '<p class="notice">書き順データが ないため さいてん できません。</p>'; return; }
-    const r = score(strokes, data.points);
-    redraw(r.strokes.map(s => s.wrongOrder ? '#e65a6e' : s.reversed ? '#f2a33a' : s.shape >= 70 ? '#3cb98a' : '#f2a33a'));
+    if (!data) { result.innerHTML = '<p class="notice">書き順データが ないため さいてん できません。</p>'; return; }
+    const toModel = p => [p.x / cv.width * VB, p.y / cv.height * VB];
+    const r = score(strokes.map(s => s.pts.map(toModel)), data.points);
+    const isBrush = strokes.length > 0 && strokes.every(s => s.brush);
+    let endRows = '';
+    if (isBrush && r.strokes.length) {
+      // とめ・はね・はらい（書き順が あっている画だけ）
+      let miss = 0;
+      const rows = r.strokes.map(s => {
+        const st = strokes[s.index], want = data.endings[s.index];
+        const got = judgeEnding(st.pts.map(p => ({ x: p.x / cv.width * VB, y: p.y / cv.height * VB, t: p.t })), st.brush.end);
+        const ok = got === want;
+        if (!ok && !s.wrongOrder) { miss++; r.feedback.push({ t: `${s.index + 1}画目の おわりは「${ENDING_LABEL[want]}」だよ（いまは ${ENDING_LABEL[got]}）`, c: 'warn' }); }
+        return `<span class="eg ${ok ? 'eg-ok' : 'eg-ng'}">${s.index + 1}<small>${ENDING_LABEL[got]}${ok ? ' ○' : ''}</small></span>`;
+      });
+      r.total = Math.max(0, r.total - Math.min(12, miss * 3));
+      if (!miss && r.total >= 75) r.feedback.unshift({ t: 'とめ・はね・はらいも ばっちり！', c: 'ok' });
+      endRows = `<div class="ending-guide"><b>あなたの おわりかた</b>${rows.join('')}</div>`;
+      r.rank = r.total >= 90 ? 'はなまる' : r.total >= 75 ? 'よくできました' : r.total >= 55 ? 'もうすこし' : 'がんばろう';
+    }
+    redraw(r.strokes.map(s => s.wrongOrder ? '#e65a6e' : s.reversed || s.shape < 70 ? '#e08a1e' : isBrush ? '#1f1a1c' : '#3cb98a'));
     const traced = !trace.hidden;
-    let sticker = null;
     update(s => { s.writeBest[k.kanji] = Math.max(s.writeBest[k.kanji] || 0, r.total); });
-    if (r.total >= 90 && !traced) sticker = giveSticker();
-    out.innerHTML = `
+    const coins = writeReward(k.kanji, r.total, { brush: isBrush, traced });
+    result.innerHTML = `
       <div class="score-big">${r.total}<small style="font-size:20px">てん</small></div>
       <p style="text-align:center"><span class="stamp ${r.rank === 'はなまる' ? 'hanamaru' : ''}">${r.rank}</span></p>
+      ${endRows}
       <ul class="feedback">${r.feedback.map(f => `<li class="${f.c}">${escapeHTML(f.t)}</li>`).join('')}</ul>
-      ${traced ? '<p class="notice">なぞりモードの ときは シールは もらえないよ</p>' : ''}
-      ${sticker ? `<p>シール ゲット！ <span style="font-size:36px">${sticker}</span></p>` : ''}
-      <p class="notice">みどり＝いいね／オレンジ＝おしい／あか＝書き順ちがい</p>`;
+      ${coins ? `<p class="coin-get">コイン <b>+${coins}</b> ゲット！ <a href="#/house">ガチャへ ▶</a></p>` : traced ? '<p class="notice">なぞりモードの ときは コインは もらえないよ</p>' : r.total >= 80 ? '<p class="notice">この字の コインは きょうは もう もらったよ。ほかの 字にも ちょうせん！</p>' : '<p class="notice">80てん いじょうで コインが もらえるよ</p>'}
+      <p class="notice">${isBrush ? 'くろ＝いいね／オレンジ＝おしい／あか＝書き順ちがい。おわりかたは めやすだよ。' : 'みどり＝いいね／オレンジ＝おしい／あか＝書き順ちがい'}</p>`;
   });
 }

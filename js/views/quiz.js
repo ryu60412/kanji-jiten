@@ -1,14 +1,14 @@
 import { loadAll, loadSimilar, kunText, escapeHTML } from '../data.js';
 import { getStrokes, strokeSVG } from '../strokes.js';
-import { update, giveSticker, load } from '../store.js';
+import { update, load, quizReward } from '../store.js';
 import { icon } from '../icons.js';
 import { talk, masu, shuffle, relChip } from './common.js';
 
 const TYPES = {
-  yomi:   'よみかた',
-  kanji:  'かんじえらび',
+  yomi: 'よみかた',
+  kanji: 'かんじえらび',
   kakusu: '画数',
-  bushu:  '部首',
+  bushu: '部首',
   junban: '書き順',
   niteru: 'にている かんじ',
 };
@@ -17,7 +17,7 @@ const uniq = a => [...new Set(a)];
 
 // ---- 問題ジェネレーター ----
 const gen = {
-  // にている かんじ：ことばの □ に 入るのは どっち？（選択肢は 形が にている グループから）
+  // にている かんじ：ことばの □ に 入るのは どれ？（選択肢は 形が にている グループから）
   async niteru(k) {
     const g = shuffle((await loadSimilar()).filter(g => g.chars.includes(k.kanji)))[0];
     const w = shuffle(k.words.filter(w => [...w.w].includes(k.kanji) && !w.special))[0];
@@ -32,7 +32,7 @@ const gen = {
     const ans = Math.random() < .5 && k.on.length ? k.on[0].r : kunText(k.kun[0] || k.on[0]);
     const own = [...k.on.map(o => o.r), ...k.kun.map(kunText)];
     const wrong = [];
-    for (const x of shuffle(all.filter(x => x !== k))) {     // ほかの漢字から1つずつ
+    for (const x of shuffle(all.filter(x => x !== k))) {
       const r = shuffle([...x.on.map(o => o.r), ...x.kun.map(kunText)])[0];
       if (r && !own.includes(r) && !wrong.includes(r)) wrong.push(r);
       if (wrong.length === 3) break;
@@ -88,7 +88,7 @@ export default async function quiz(el) {
       <button type="button" class="btn" id="start" style="min-width:200px;font-size:20px">スタート！</button>
     </section>
     <div>
-      ${talk('sumire', 'すみれの クイズタイム！ 10もん ちょうせんしてね♪<br>8もん いじょう せいかいで シールが もらえるよ。', 'sumire-hop')}
+      ${talk('sumire', 'すみれの クイズタイム！ 10もん ちょうせんしてね♪<br>せいかいすると おうちガチャの コインが もらえるよ。', 'sumire-hop')}
     </div>
   </div>`;
   el.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true')));
@@ -142,18 +142,17 @@ function run(el, qs) {
     }));
   };
   const finish = async () => {
-    let sticker = null;
     update(s => { s.quizBest = Math.max(s.quizBest, correct); });
-    if (correct >= 8) sticker = giveSticker();
+    const coins = quizReward(correct);
     const all = await loadAll(), st = load();
-    const review = [...new Set(missed)].map(c => all.find(x => x.kanji === c));
+    const review = [...new Set(missed)].map(c => all.find(x => x.kanji === c)).filter(Boolean);
     el.innerHTML = `
     <div class="quiz-setup">
       <section class="card" style="text-align:center">
         <div class="score-big">${correct} / ${qs.length}</div>
-        ${sticker ? `<p>ごほうびシール ゲット！ <span style="font-size:40px">${sticker}</span></p>` : '<p>8もん いじょう せいかいで シールが もらえるよ</p>'}
+        ${coins ? `<p class="coin-get">おうちガチャの コイン <b>+${coins}</b> ゲット！</p>` : '<p>3もん いじょう せいかいで コインが もらえるよ</p>'}
         ${review.length ? `<h2 style="text-align:left">まちがえた かんじを 見なおそう</h2><div class="rel-row">${review.map(k => relChip(k, st)).join('')}</div>` : ''}
-        <div class="btn-row" style="justify-content:center;margin-top:16px"><a class="btn" href="#/quiz" id="again">もういちど</a><a class="btn sub" href="#/dict">じてんで ふくしゅう</a></div>
+        <div class="btn-row" style="justify-content:center;margin-top:16px"><a class="btn" href="#/quiz" id="again">もういちど</a><a class="btn mint" href="#/house">おうちへ（ガチャ）</a></div>
       </section>
       <div>${talk('sumire', correct >= 8 ? 'かんぺき！ すみれも びっくり！' : 'まちがえた かんじを タップして 見なおそうね', correct >= 8 ? 'sumire-hop' : 'sumire-quiz')}</div>
     </div>`;

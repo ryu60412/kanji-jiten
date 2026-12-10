@@ -4,23 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ふでうさ かんじじてん</title>
-  <meta name="description" content="小学生のための かわいい 漢字じてん。1〜6年生の1,026字。書き順・読み・ことば・クイズ・書き取り採点。">
+  <meta name="description" content="小学生のための かわいい 漢字じてん。1〜6年生の1,026字。書き順・読み・ことば・クイズ・ふでの書き取り採点・おうちガチャ。">
   <meta name="theme-color" content="#ff8fb1">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/v04.css">
 </head>
 <body>
   <div class="app">
-    <!-- タブレット横向き：左のレール ／ スマホ・縦向き：上のヘッダー＋下のタブ -->
     <header class="app-header">
       <a href="#/" class="logo" aria-label="ホームへ">
         <img src="assets/chara/mimika-wave.png" alt="" class="logo-chara">
         <span class="logo-text">ふでうさ<br><b>かんじじてん</b></span>
       </a>
-      <div class="header-stars" aria-label="あつめたシール"><span class="star-icon" aria-hidden="true">★</span><span class="sticker-count">0</span></div>
+      <a href="#/house" class="header-stars" aria-label="コイン（おうちガチャ）"><span class="coin" aria-hidden="true">★</span><span class="coin-count">0</span></a>
     </header>
 
     <nav class="tabbar" aria-label="メインメニュー">
@@ -29,14 +29,13 @@
       <a href="#/dict" data-tab="dict"><span class="ti" data-icon="book"></span>じてん</a>
       <a href="#/quiz" data-tab="quiz"><span class="ti" data-icon="bulb"></span>クイズ</a>
       <a href="#/write" data-tab="write"><span class="ti" data-icon="pencil"></span>かいて<br class="rail-br">みよう</a>
-      <a href="#/stickers" data-tab="stickers"><span class="ti" data-icon="ribbon"></span>シール</a>
-      <div class="rail-stars" aria-label="あつめたシール"><span class="star-icon" aria-hidden="true">★</span><span class="sticker-count">0</span></div>
+      <a href="#/house" data-tab="house"><span class="ti"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M9 20v-4a3 3 0 0 1 6 0v4"/><path d="M16 4v3"/></svg></span>おうち</a>
+      <a href="#/house" class="rail-stars" aria-label="コイン"><span class="coin" aria-hidden="true">★</span><span class="coin-count">0</span></a>
     </nav>
 
     <main id="view" tabindex="-1" aria-live="polite"></main>
   </div>
 
-  <!-- タブレット縦向きのときだけ出る やさしい案内（じゃまなら とじられる） -->
   <div class="rotate-hint" role="note">
     <img src="assets/chara/mimika-think.png" alt="">
     <span>タブレットを <b>よこむき</b>に すると 見やすいよ！</span>

@@ -1,10 +1,19 @@
 // 書き順データ（KanjiVG / CC BY-SA 3.0）の読み込み・描画
-// 1) data/kanjivg/xxxxx.svg（tools/fetch_kanjivg.py で同梱）→ 2) jsDelivr CDN の順に取得
+// 1) data/kanjivg/xxxxx.svg（Actions で取得）→ 2) jsDelivr CDN の順に取得
 const CDN = 'https://cdn.jsdelivr.net/gh/KanjiVG/kanjivg@master/kanji/';
 const cache = new Map();
 export const VB = 109; // KanjiVG の座標系 109x109
 
 export const hexOf = ch => ch.codePointAt(0).toString(16).padStart(5, '0');
+
+// KanjiVG の 筆画タイプ（kvg:type。CJK筆画記号）→ おわりかた
+// ※ 中国の筆画分類にもとづくため、日本の教科書と ちがう画が あります（めやす）
+const HANE = '㇁㇂㇃㇆㇈㇉㇊㇌㇎㇖㇚㇟㇠㇡';
+const HARAI = '㇀㇇㇋㇏㇒㇓㇛㇜㇝㇙';
+export function endingOf(type) {
+  const c = (type || '').trim()[0] || '';
+  return HANE.includes(c) ? 'hane' : HARAI.includes(c) ? 'harai' : 'tome';
+}
 
 export async function getStrokes(ch) {
   if (cache.has(ch)) return cache.get(ch);
@@ -15,12 +24,12 @@ export async function getStrokes(ch) {
   }
   if (!text) { cache.set(ch, null); return null; }
   const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
-  const paths = [...doc.querySelectorAll('path')]
-    .map(p => ({ id: p.getAttribute('id') || '', d: p.getAttribute('d') }))
+  const list = [...doc.querySelectorAll('path')]
+    .map(p => ({ id: p.getAttribute('id') || '', d: p.getAttribute('d'), type: p.getAttribute('kvg:type') || '' }))
     .filter(p => /-s\d+$/.test(p.id))
-    .sort((a, b) => +a.id.match(/-s(\d+)$/)[1] - +b.id.match(/-s(\d+)$/)[1])
-    .map(p => p.d);
-  const res = { paths, points: paths.map(d => samplePath(d, 32)) };
+    .sort((a, b) => +a.id.match(/-s(\d+)$/)[1] - +b.id.match(/-s(\d+)$/)[1]);
+  const paths = list.map(p => p.d);
+  const res = { paths, points: paths.map(d => samplePath(d, 32)), types: list.map(p => p.type), endings: list.map(p => endingOf(p.type)) };
   cache.set(ch, res);
   return res;
 }
