@@ -1,13 +1,10 @@
 // 書き順データ（KanjiVG / CC BY-SA 3.0）の読み込み・描画
-// 1) data/kanjivg/xxxxx.svg（Actions で取得）→ 2) jsDelivr CDN の順に取得
 const CDN = 'https://cdn.jsdelivr.net/gh/KanjiVG/kanjivg@master/kanji/';
 const cache = new Map();
-export const VB = 109; // KanjiVG の座標系 109x109
-
+export const VB = 109;
 export const hexOf = ch => ch.codePointAt(0).toString(16).padStart(5, '0');
 
-// KanjiVG の 筆画タイプ（kvg:type。CJK筆画記号）→ おわりかた
-// ※ 中国の筆画分類にもとづくため、日本の教科書と ちがう画が あります（めやす）
+// KanjiVG の 筆画タイプ（kvg:type）→ おわりかた（めやす）
 const HANE = '㇁㇂㇃㇆㇈㇉㇊㇌㇎㇖㇚㇟㇠㇡';
 const HARAI = '㇀㇇㇋㇏㇒㇓㇛㇜㇝㇙';
 export function endingOf(type) {
@@ -34,7 +31,6 @@ export async function getStrokes(ch) {
   return res;
 }
 
-// SVGパスを等間隔の点列に
 export function samplePath(d, n) {
   const svg = document.getElementById('measure');
   const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -45,14 +41,15 @@ export function samplePath(d, n) {
   return pts;
 }
 
-// 書き順SVG（upto画目まで表示・最後の画を強調・画数番号つき）
-export function strokeSVG(data, { upto = Infinity, highlightLast = false, numbers = false, color = '#222', width = 4 } = {}) {
+// 書き順SVG。ghost を つけると 漢字ぜんたいを うすい グレーで 下に しく
+export function strokeSVG(data, { upto = Infinity, highlightLast = false, numbers = false, color = '#222', width = 4, ghost = null } = {}) {
   const n = Math.min(upto, data.paths.length);
   let s = `<svg viewBox="0 0 ${VB} ${VB}" aria-hidden="true">`;
+  if (ghost) data.paths.forEach(d => { s += `<path d="${d}" fill="none" stroke="${ghost}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`; });
   data.paths.forEach((d, i) => {
     if (i >= n) return;
     const c = highlightLast && i === n - 1 ? '#e8638e' : color;
-    s += `<path d="${d}" fill="none" stroke="${c}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    s += `<path d="${d}" fill="none" stroke="${c}" stroke-width="${highlightLast && i === n - 1 ? width + 1 : width}" stroke-linecap="round" stroke-linejoin="round"/>`;
   });
   if (numbers) data.points.slice(0, n).forEach(([[x, y]], i) => {
     s += `<circle cx="${x}" cy="${y}" r="5" fill="#ff8fb1"/><text x="${x}" y="${y + 2.6}" font-size="7" text-anchor="middle" fill="#fff" font-weight="700">${i + 1}</text>`;
@@ -60,7 +57,6 @@ export function strokeSVG(data, { upto = Infinity, highlightLast = false, number
   return s + '</svg>';
 }
 
-// 1画ずつアニメーション（stroke-dashoffset）
 export function animate(container, data, { speed = 1, onStroke } = {}) {
   container.innerHTML = `<svg viewBox="0 0 ${VB} ${VB}" aria-hidden="true"></svg>`;
   const svg = container.firstChild;

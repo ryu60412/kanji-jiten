@@ -1,7 +1,7 @@
 import { loadAll, getKanji, escapeHTML } from '../data.js';
 import { getStrokes, strokeSVG, VB } from '../strokes.js';
 import { score } from '../scorer.js';
-import { BrushStroke, judgeEnding, ENDING_LABEL } from '../brush.js';
+import { BrushStroke, ENDING_LABEL, INK } from '../brush.js';
 import { update, load, writeReward } from '../store.js';
 import { talk, masu, viewsBadge } from './common.js';
 
@@ -52,7 +52,6 @@ export default async function write(el, ch) {
     </section>
   </div>`;
 
-  // ---- 漢字えらび ----
   const wg = el.querySelector('#wg'), wk = el.querySelector('#wk');
   const fillKanji = g => { wk.innerHTML = all.filter(x => x.grade === g).map(x => `<option ${x.kanji === k.kanji ? 'selected' : ''}>${x.kanji}</option>`).join(''); };
   fillKanji(k.grade);
@@ -63,6 +62,9 @@ export default async function write(el, ch) {
 
   const data = await getStrokes(k.kanji);
   const pad = el.querySelector('#pad'), cv = pad.querySelector('canvas'), ctx = cv.getContext('2d');
+  // 画面の 大きさ × 画素密度 に あわせて きめこまかく（最大 1200px）
+  const sizeCanvas = () => { const r = cv.getBoundingClientRect(); const n = Math.round(Math.min(1200, Math.max(600, r.width * (devicePixelRatio || 1)))); if (cv.width !== n) { cv.width = cv.height = n; } };
+  sizeCanvas();
   const trace = el.querySelector('#trace'), result = el.querySelector('#result'), guide = el.querySelector('#ending-guide');
   if (data) trace.innerHTML = strokeSVG(data, { color: '#e7e7e7', width: 6 });
   else trace.innerHTML = `<div class="glyph" style="font-size:300px">${escapeHTML(k.kanji)}</div>`;
@@ -73,31 +75,30 @@ export default async function write(el, ch) {
       ? 'ふでモードだよ！ さいごを ゆっくり とめると「とめ」、スッと ぬくと「はね」「はらい」に なるよ'
       : 'かけたら「さいてん！」を おしてね', 'mimika-think');
   };
-  // ふでモードの「おわりかた」ガイド
   const drawGuide = () => {
     guide.innerHTML = mode === 'brush' && data ? `<div class="ending-guide"><b>おわりかた</b>${data.endings.map((e, i) => `<span class="eg eg-${e}">${i + 1}<small>${ENDING_LABEL[e]}</small></span>`).join('')}</div>` : '';
   };
 
-  // ---- かく ----
-  const strokes = [];   // { mode, pts:[{x,y,t}], brush?: BrushStroke }
-  let cur = null;
+  const strokes = []; let cur = null;
   const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * cv.width, (e.clientY - r.top) / r.height * cv.height]; };
   const redraw = (colors = []) => {
     ctx.clearRect(0, 0, cv.width, cv.height);
     strokes.forEach((s, i) => {
-      if (s.brush) { s.brush.draw(ctx, colors[i]); return; }
-      ctx.lineCap = ctx.lineJoin = 'round'; ctx.lineWidth = 22; ctx.strokeStyle = colors[i] || '#333';
+      if (s.brush) { s.brush.draw(ctx, colors[i] || INK); return; }
+      ctx.lineCap = ctx.lineJoin = 'round'; ctx.lineWidth = cv.width * .037; ctx.strokeStyle = colors[i] || '#333';
       ctx.beginPath(); s.pts.forEach((p, j) => j ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
       if (s.pts.length === 1) ctx.lineTo(s.pts[0].x + .1, s.pts[0].y);
       ctx.stroke();
     });
   };
+  let raf = 0;
+  const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; redraw(); }); };
   cv.addEventListener('pointerdown', e => {
     e.preventDefault(); cv.setPointerCapture(e.pointerId);
     const [x, y] = pos(e);
     cur = { mode, pts: [{ x, y, t: e.timeStamp }] };
-    if (mode === 'brush') { cur.brush = new BrushStroke(cv.width * .058); cur.brush.push(x, y, e.timeStamp, e.pressure, e.pointerType); }
-    strokes.push(cur); redraw();
+    if (mode === 'brush') { cur.brush = new BrushStroke(cv.width * .062, cv.width); cur.brush.push(x, y, e.timeStamp, e.pressure, e.pointerType); }
+    strokes.push(cur); schedule();
   });
   cv.addEventListener('pointermove', e => {
     if (!cur) return;
@@ -107,15 +108,14 @@ export default async function write(el, ch) {
       cur.pts.push({ x, y, t: ev.timeStamp });
       if (cur.brush) cur.brush.push(x, y, ev.timeStamp, ev.pressure, ev.pointerType);
     }
-    redraw();
+    schedule();
   });
-  const end = e => { if (!cur) return; if (cur.brush) cur.brush.finish(e.timeStamp); cur = null; redraw(); };
+  const end = e => { if (!cur) return; if (cur.brush) cur.brush.finish(e.timeStamp); cur = null; schedule(); };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   el.querySelector('#undo').addEventListener('click', () => { strokes.pop(); redraw(); });
   el.querySelector('#clear').addEventListener('click', () => { strokes.length = 0; redraw(); idle(); });
   el.querySelector('#tr').addEventListener('change', e => { trace.hidden = !e.target.checked; });
 
-  // ---- モードきりかえ ----
   const setMode = m => {
     mode = m; localStorage.setItem(PREF, m);
     el.querySelectorAll('.mode-switch .chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
@@ -125,7 +125,6 @@ export default async function write(el, ch) {
   el.querySelectorAll('.mode-switch .chip').forEach(b => b.addEventListener('click', () => { if (b.dataset.mode !== mode) { strokes.length = 0; redraw(); } setMode(b.dataset.mode); }));
   setMode(mode);
 
-  // ---- さいてん ----
   el.querySelector('#judge').addEventListener('click', () => {
     if (!data) { result.innerHTML = '<p class="notice">書き順データが ないため さいてん できません。</p>'; return; }
     const toModel = p => [p.x / cv.width * VB, p.y / cv.height * VB];
@@ -133,12 +132,9 @@ export default async function write(el, ch) {
     const isBrush = strokes.length > 0 && strokes.every(s => s.brush);
     let endRows = '';
     if (isBrush && r.strokes.length) {
-      // とめ・はね・はらい（書き順が あっている画だけ）
       let miss = 0;
       const rows = r.strokes.map(s => {
-        const st = strokes[s.index], want = data.endings[s.index];
-        const got = judgeEnding(st.pts.map(p => ({ x: p.x / cv.width * VB, y: p.y / cv.height * VB, t: p.t })), st.brush.end);
-        const ok = got === want;
+        const want = data.endings[s.index], got = strokes[s.index].brush.end || 'tome', ok = got === want;
         if (!ok && !s.wrongOrder) { miss++; r.feedback.push({ t: `${s.index + 1}画目の おわりは「${ENDING_LABEL[want]}」だよ（いまは ${ENDING_LABEL[got]}）`, c: 'warn' }); }
         return `<span class="eg ${ok ? 'eg-ok' : 'eg-ng'}">${s.index + 1}<small>${ENDING_LABEL[got]}${ok ? ' ○' : ''}</small></span>`;
       });
@@ -147,7 +143,7 @@ export default async function write(el, ch) {
       endRows = `<div class="ending-guide"><b>あなたの おわりかた</b>${rows.join('')}</div>`;
       r.rank = r.total >= 90 ? 'はなまる' : r.total >= 75 ? 'よくできました' : r.total >= 55 ? 'もうすこし' : 'がんばろう';
     }
-    redraw(r.strokes.map(s => s.wrongOrder ? '#e65a6e' : s.reversed || s.shape < 70 ? '#e08a1e' : isBrush ? '#1f1a1c' : '#3cb98a'));
+    redraw(r.strokes.map(s => s.wrongOrder ? '#e65a6e' : s.reversed || s.shape < 70 ? '#e08a1e' : isBrush ? INK : '#3cb98a'));
     const traced = !trace.hidden;
     update(s => { s.writeBest[k.kanji] = Math.max(s.writeBest[k.kanji] || 0, r.total); });
     const coins = writeReward(k.kanji, r.total, { brush: isBrush, traced });

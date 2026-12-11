@@ -1,5 +1,5 @@
-import { loadAll, GRADES } from '../data.js';
-import { load, topViewed } from '../store.js';
+import { loadAll, GRADES, escapeHTML } from '../data.js';
+import { load, topViewed, names } from '../store.js';
 import { sceneSVG } from '../house/parts.js';
 import { masu } from './common.js';
 import { icon } from '../icons.js';
@@ -8,7 +8,8 @@ const houseIco = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path 
 
 export default async function home(el) {
   const list = await loadAll();
-  const st = load();
+  const st = load(), nm = names();
+  const A = escapeHTML(nm.mimika), B = escapeHTML(nm.sumire);
   const d = new Date();
   const k = list[(d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate()) % list.length];
   const seenN = Object.keys(st.views).length;
@@ -21,8 +22,8 @@ export default async function home(el) {
   <div class="home-l">
     <div class="stack">
       <section class="card hero">
-        <div><h1>きょうも いっしょに<br>かんじ 見つけよう♪</h1><p>みみか と すみれ が おうえんするよ</p></div>
-        <img src="assets/chara/mimika-cheer.png" alt="みみか">
+        <div><h1>きょうも いっしょに<br>かんじ 見つけよう♪</h1><p>${A} と ${B} が おうえんするよ</p></div>
+        <img src="assets/chara/mimika-cheer.png" alt="${A}">
       </section>
       <section class="card">
         <h2>きょうの かんじ</h2>
@@ -41,11 +42,11 @@ export default async function home(el) {
       <a class="menu-tile t1" href="#/dict">${icon('book')}<span class="t">じてんで さがす<small>学年・画数・よみ・部首</small></span></a>
       <a class="menu-tile t2" href="#/quiz">${icon('bulb')}<span class="t">クイズに ちょうせん<small>せいかいで コイン ゲット</small></span></a>
       <a class="menu-tile t3" href="#/write">${icon('pencil')}<span class="t">かいて さいてん<small>ふでモードで とめ・はね・はらい</small></span></a>
-      <a class="menu-tile t4" href="#/house">${houseIco}<span class="t">おうちガチャ<small>みみかと すみれの おうちを かざろう</small></span></a>
+      <a class="menu-tile t4" href="#/house">${houseIco}<span class="t">おうちガチャ<small>${A}と ${B}の おうちを つくろう</small></span></a>
     </nav>
     <div class="stack">
       <a class="card home-house" href="#/house" aria-label="おうちへ">
-        <h2>みみかと すみれの おうち</h2>
+        <h2>${A}と ${B}の おうち</h2>
         ${sceneSVG('out', st.house)}
         <p class="home-coins">コイン <span class="coin" aria-hidden="true">★</span><b>${st.coins}</b>　ガチャ・もようがえ ▶</p>
       </a>

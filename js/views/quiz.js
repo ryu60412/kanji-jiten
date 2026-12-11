@@ -4,20 +4,12 @@ import { update, load, quizReward } from '../store.js';
 import { icon } from '../icons.js';
 import { talk, masu, shuffle, relChip } from './common.js';
 
-const TYPES = {
-  yomi: 'よみかた',
-  kanji: 'かんじえらび',
-  kakusu: '画数',
-  bushu: '部首',
-  junban: '書き順',
-  niteru: 'にている かんじ',
-};
+const TYPES = { yomi: 'よみかた', kanji: 'かんじえらび', kakusu: '画数', bushu: '部首', junban: '書き順', niteru: 'にている かんじ' };
 const pick = (arr, n, not) => shuffle(arr.filter(x => !not.includes(x))).slice(0, n);
 const uniq = a => [...new Set(a)];
+const GHOST = '#dcdcdc';
 
-// ---- 問題ジェネレーター ----
 const gen = {
-  // にている かんじ：ことばの □ に 入るのは どれ？（選択肢は 形が にている グループから）
   async niteru(k) {
     const g = shuffle((await loadSimilar()).filter(g => g.chars.includes(k.kanji)))[0];
     const w = shuffle(k.words.filter(w => [...w.w].includes(k.kanji) && !w.special))[0];
@@ -42,8 +34,7 @@ const gen = {
   kanji(k, all) {
     const w = shuffle(k.words.filter(w => [...w.w].includes(k.kanji) && !w.special))[0];
     if (!w) return null;
-    const blank = escapeHTML(w.w).replace(k.kanji, '□');
-    return { prompt: `「${escapeHTML(w.y)}」の □ に 入る かんじは？`, show: `<p class="sentence" style="font-size:44px">${blank}</p>`, ans: k.kanji, kanjiChoice: true,
+    return { prompt: `「${escapeHTML(w.y)}」の □ に 入る かんじは？`, show: `<p class="sentence" style="font-size:44px">${escapeHTML(w.w).replace(k.kanji, '□')}</p>`, ans: k.kanji, kanjiChoice: true,
       choices: shuffle([k.kanji, ...pick(all.map(x => x.kanji), 3, [k.kanji])]) };
   },
   kakusu(k) {
@@ -55,19 +46,21 @@ const gen = {
     const ans = k.radical.name;
     return { prompt: 'この かんじの 部首は？', show: masu(k.kanji, 'q-masu'), ans, choices: shuffle([ans, ...pick(uniq(all.map(x => x.radical.name)), 3, [ans])]) };
   },
+  // 書き順：漢字ぜんたいを うすい グレーで 見せて、なんの 字か わかるように する
   async junban(k) {
     const d = await getStrokes(k.kanji);
     if (!d || d.paths.length < 3) return null;
-    const n = 1 + Math.floor(Math.random() * (d.paths.length - 2)); // n画目まで見せて、次(n+1画目)を当てる
-    const others = shuffle([...Array(d.paths.length).keys()].filter(i => i >= n && i !== n)).slice(0, 3);
+    const n = 1 + Math.floor(Math.random() * (d.paths.length - 2));       // n画目まで 黒、つぎ（n+1画目）を あてる
+    const others = shuffle([...Array(d.paths.length).keys()].filter(i => i > n)).slice(0, 3);
     const opt = i => {
       const order = [...d.paths.keys()].slice(0, n).concat(i);
       const sub = { paths: order.map(j => d.paths[j]), points: order.map(j => d.points[j]) };
-      return `<div class="masu">${strokeSVG(sub, { highlightLast: true, color: '#bbb' })}</div>`;
+      const ghost = strokeSVG(d, { upto: 0, ghost: GHOST, width: 4 });
+      return `<div class="masu">${ghost}${strokeSVG(sub, { highlightLast: true, color: '#555', width: 4 })}</div>`;
     };
-    const ans = String(n);
-    const choices = shuffle([n, ...others]).map(i => ({ v: String(i), html: opt(i) }));
-    return { prompt: `${n + 1}画目は どれ？（ピンクの せん）`, show: `<div class="masu q-masu">${strokeSVG(d, { upto: n })}</div>`, ans, choices, svgChoice: true };
+    return { prompt: `「<span class="q-kanji">${escapeHTML(k.kanji)}</span>」の ${n + 1}画目は どれ？（ピンクの せん）`,
+      show: `<div class="masu q-masu">${strokeSVG(d, { upto: n, ghost: GHOST, width: 4.5 })}</div><p class="q-note">くろ＝${n}画目まで　グレー＝これから かく ところ</p>`,
+      ans: String(n), choices: shuffle([n, ...others]).map(i => ({ v: String(i), html: opt(i) })), svgChoice: true };
   },
 };
 
@@ -87,9 +80,7 @@ export default async function quiz(el) {
       <p id="setup-msg" class="ng" aria-live="polite" style="min-height:1.4em;margin:0 0 8px"></p>
       <button type="button" class="btn" id="start" style="min-width:200px;font-size:20px">スタート！</button>
     </section>
-    <div>
-      ${talk('sumire', 'すみれの クイズタイム！ 10もん ちょうせんしてね♪<br>せいかいすると おうちガチャの コインが もらえるよ。', 'sumire-hop')}
-    </div>
+    <div>${talk('sumire', '{sumire}の クイズタイム！ 10もん ちょうせんしてね♪<br>せいかいすると おうちガチャの コインが もらえるよ。', 'sumire-hop')}</div>
   </div>`;
   el.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true')));
   el.querySelector('#start').addEventListener('click', async () => {
@@ -119,10 +110,7 @@ function run(el, qs) {
     el.innerHTML = `
       <div class="progress" aria-label="${i + 1}/${qs.length}もんめ"><i style="width:${(i / qs.length) * 100}%"></i></div>
       <div class="quiz-l">
-        <section class="card quiz-q">
-          <p class="prompt">だい${i + 1}もん：${q.prompt}</p>
-          ${q.show}
-        </section>
+        <section class="card quiz-q"><p class="prompt">だい${i + 1}もん：${q.prompt}</p>${q.show}</section>
         <div>
           <div class="choices">${q.choices.map(c => {
             const v = q.svgChoice ? c.v : c, label = q.svgChoice ? c.html : escapeHTML(c) + (q.suffix || '');
@@ -154,7 +142,7 @@ function run(el, qs) {
         ${review.length ? `<h2 style="text-align:left">まちがえた かんじを 見なおそう</h2><div class="rel-row">${review.map(k => relChip(k, st)).join('')}</div>` : ''}
         <div class="btn-row" style="justify-content:center;margin-top:16px"><a class="btn" href="#/quiz" id="again">もういちど</a><a class="btn mint" href="#/house">おうちへ（ガチャ）</a></div>
       </section>
-      <div>${talk('sumire', correct >= 8 ? 'かんぺき！ すみれも びっくり！' : 'まちがえた かんじを タップして 見なおそうね', correct >= 8 ? 'sumire-hop' : 'sumire-quiz')}</div>
+      <div>${talk('sumire', correct >= 8 ? 'かんぺき！ {sumire}も びっくり！' : 'まちがえた かんじを タップして 見なおそうね', correct >= 8 ? 'sumire-hop' : 'sumire-quiz')}</div>
     </div>`;
     el.querySelector('#again').addEventListener('click', e => { e.preventDefault(); quiz(el); });
   };

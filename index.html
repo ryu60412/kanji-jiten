@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/v04.css">
+  <link rel="stylesheet" href="css/v04.css?v=5">
 </head>
 <body>
   <div class="app">
@@ -22,7 +22,6 @@
       </a>
       <a href="#/house" class="header-stars" aria-label="コイン（おうちガチャ）"><span class="coin" aria-hidden="true">★</span><span class="coin-count">0</span></a>
     </header>
-
     <nav class="tabbar" aria-label="メインメニュー">
       <a href="#/" class="rail-logo" aria-label="ホームへ"><img src="assets/chara/mimika-wave.png" alt=""></a>
       <a href="#/" data-tab="home"><span class="ti" data-icon="home"></span>ホーム</a>
@@ -32,17 +31,14 @@
       <a href="#/house" data-tab="house"><span class="ti"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M9 20v-4a3 3 0 0 1 6 0v4"/><path d="M16 4v3"/></svg></span>おうち</a>
       <a href="#/house" class="rail-stars" aria-label="コイン"><span class="coin" aria-hidden="true">★</span><span class="coin-count">0</span></a>
     </nav>
-
     <main id="view" tabindex="-1" aria-live="polite"></main>
   </div>
-
   <div class="rotate-hint" role="note">
     <img src="assets/chara/mimika-think.png" alt="">
     <span>タブレットを <b>よこむき</b>に すると 見やすいよ！</span>
     <button type="button" class="rotate-close" aria-label="とじる">×</button>
   </div>
-
   <svg id="measure" width="0" height="0" style="position:absolute" aria-hidden="true"></svg>
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=5"></script>
 </body>
 </html>
